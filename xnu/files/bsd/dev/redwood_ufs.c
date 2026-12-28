@@ -1536,8 +1536,9 @@ redwood_ufs_init(void)
 		} else {
 			uint64_t l1_pa = dma_pa + 0x8000ULL;
 			vm_offset_t l1_va = ml_io_map_unmappable((vm_offset_t)l1_pa, 0x1000, VM_WIMG_WCOMB);
+			vm_offset_t g_va = ml_io_map(0x0c600000ULL, 0x2000);
 			vm_offset_t cb_va = ml_io_map(0x0c640000ULL, 0x1000);
-			if (l1_va != 0 && cb_va != 0) {
+			if (l1_va != 0 && g_va != 0 && cb_va != 0) {
 				volatile uint64_t *l1 = (volatile uint64_t *)l1_va;
 				for (uint32_t i = 0; i < 512; i++) {
 					l1[i] = 0;
@@ -1548,6 +1549,12 @@ redwood_ufs_init(void)
 				l1[2] = 0x80000000ULL | (1ULL << 10) | (3ULL << 8) | (1ULL << 2) | 1ULL;
 				l1[3] = 0xc0000000ULL | (1ULL << 10) | (3ULL << 8) | (1ULL << 2) | 1ULL;
 				__asm__ volatile ("dsb sy" ::: "memory");
+
+				volatile uint32_t *g = (volatile uint32_t *)g_va;
+				uint32_t cba2r_before = g[0x1800 / 4];
+				g[0x1800 / 4] = cba2r_before | 1u;      /* CBA2R[0]: VA64=1 */
+				__asm__ volatile ("dsb sy" ::: "memory");
+				uint32_t cba2r_after = g[0x1800 / 4];
 
 				volatile uint32_t *c = (volatile uint32_t *)cb_va;
 				uint32_t sctlr_before = c[0x00 / 4];
@@ -1560,11 +1567,13 @@ redwood_ufs_init(void)
 				__asm__ volatile ("dsb sy" ::: "memory");
 				c[0x00 / 4] = 0x000000e1u;              /* SCTLR: enable M=1 */
 				__asm__ volatile ("dsb sy" ::: "memory");
-				printf("smmu: idmap CB[0] l1_pa=%#llx SCTLR=%08x->%08x TCR=%08x TTBR0=%08x:%08x FSR=%08x\n",
-				    l1_pa, sctlr_before, c[0x00 / 4], c[0x30 / 4],
-				    c[0x24 / 4], c[0x20 / 4], c[0x58 / 4]);
+				printf("smmu: idmap CB[0] l1_pa=%#llx CBA2R=%08x->%08x SCTLR=%08x->%08x TCR=%08x TTBR0=%08x:%08x FSR=%08x GFSR=%08x GFSYNR1=%08x\n",
+				    l1_pa, cba2r_before, cba2r_after, sctlr_before, c[0x00 / 4],
+				    c[0x30 / 4], c[0x24 / 4], c[0x20 / 4], c[0x58 / 4],
+				    g[0x48 / 4], g[0x54 / 4]);
 			} else {
-				printf("smmu: idmap map failed l1=%#lx cb=%#lx\n", (unsigned long)l1_va, (unsigned long)cb_va);
+				printf("smmu: idmap map failed l1=%#lx g=%#lx cb=%#lx\n",
+				    (unsigned long)l1_va, (unsigned long)g_va, (unsigned long)cb_va);
 			}
 		}
 		check = 0;
