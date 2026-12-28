@@ -1495,6 +1495,21 @@ redwood_ufs_init(void)
 		}
 		check = 0;
 	}
+	if (PE_parse_boot_argn("ufs_smmu_bypass", &check, sizeof(check)) && check == 1) {
+		vm_offset_t smmu = ml_io_map(0x0c600000ULL, 0x2000);
+		if (smmu != 0) {
+			volatile uint32_t *r = (volatile uint32_t *)smmu;
+			uint32_t before = r[(0xc00 / 4) + 2];
+			r[(0xc00 / 4) + 2] = 0x00010000u;       /* type=1 (BYPASS) for S2CR[2] (id=0x120) */
+			__asm__ volatile ("dsb sy" ::: "memory");
+			uint32_t after = r[(0xc00 / 4) + 2];
+			printf("smmu: bypass S2CR[2] (id=0x120): %08x -> %08x (sCR0=%08x)\n",
+			    before, after, r[0x00 / 4]);
+		} else {
+			printf("smmu: bypass ml_io_map(0x0c600000) failed\n");
+		}
+		check = 0;
+	}
 	if (PE_parse_boot_argn("ufs_citrus_native", &check, sizeof(check)) && check != 0) {
 		(void)ufshc_citrus_standalone_init(check);
 		check = 0;
