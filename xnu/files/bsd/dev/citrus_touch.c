@@ -1967,16 +1967,30 @@ touch_thread(__unused void *parameter, __unused wait_result_t result)
 						} else {
 							nvt_fd_streak = 0;
 						}
-						if ((!filler && (stats.reports <= 8 || (stats.reports % 100) == 0)) ||
-						    (stats.reports % 500) == 0) {
-							printf("citrus-touch: Novatek report %u (int=%s filler=%u):"
-							    " %02x %02x %02x %02x %02x %02x %02x %02x"
-							    " %02x %02x %02x %02x %02x %02x %02x %02x\n",
-							    stats.reports, int_now ? "hi" : "lo", filler ? 1u : 0u,
-							    report[0], report[1], report[2], report[3],
-							    report[4], report[5], report[6], report[7],
-							    report[8], report[9], report[10], report[11],
-							    report[12], report[13], report[14], report[15]);
+						{
+							static uint8_t last_rpt[16];
+							static bool have_rpt;
+							static uint32_t chg_logged;
+							bool chg = !have_rpt || memcmp(report, last_rpt, 16) != 0;
+							if ((chg && chg_logged < 32) || (int_now == 0 && chg_logged < 32) ||
+							    (stats.reports % 500) == 0) {
+								printf("citrus-touch: Novatek report %u (int=%s filler=%u%s):"
+								    " %02x %02x %02x %02x %02x %02x %02x %02x"
+								    " %02x %02x %02x %02x %02x %02x %02x %02x\n",
+								    stats.reports, int_now ? "hi" : "lo", filler ? 1u : 0u,
+								    chg ? " CHG" : "",
+								    report[0], report[1], report[2], report[3],
+								    report[4], report[5], report[6], report[7],
+								    report[8], report[9], report[10], report[11],
+								    report[12], report[13], report[14], report[15]);
+								if (chg || int_now == 0) {
+									chg_logged++;
+								}
+							}
+							if (chg) {
+								memcpy(last_rpt, report, 16);
+								have_rpt = true;
+							}
 						}
 						nvt_parse_points(report);
 					} else {
