@@ -20,7 +20,7 @@ struct ufshc_loader {
 };
 
 bool ufshc_probe(const struct ufshc_loader *loader, bool only);
-bool ufshc_citrus_standalone_init(bool dry_run);
+bool ufshc_citrus_standalone_init(uint32_t mode);
 bool ufshc_available(void);
 void ufshc_set_luns(uint32_t mask);
 int ufshc_switch_in(bool prove);

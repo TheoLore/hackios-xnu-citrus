@@ -1472,7 +1472,7 @@ redwood_ufs_init(void)
 		check = 0;
 	}
 	if (PE_parse_boot_argn("ufs_citrus_native", &check, sizeof(check)) && check != 0) {
-		(void)ufshc_citrus_standalone_init(check == 2);
+		(void)ufshc_citrus_standalone_init(check);
 		check = 0;
 	}
 	if (!PE_parse_boot_argn("ufs_shared_pa", &pa, sizeof(pa)) || pa == 0) {

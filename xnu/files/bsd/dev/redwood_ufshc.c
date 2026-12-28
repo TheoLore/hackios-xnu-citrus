@@ -1301,7 +1301,7 @@ static volatile uint32_t citrus_take_back, citrus_list_in, citrus_cnr_at_switch;
 static uint32_t citrus_switched_in, citrus_switched_out;
 
 bool
-ufshc_citrus_standalone_init(bool dry_run)
+ufshc_citrus_standalone_init(uint32_t mode)
 {
 	uint32_t cap, ver, hcs, hce, is, base, baseu, db, rsr;
 	vm_offset_t area_va = 0;
@@ -1420,11 +1420,24 @@ ufshc_citrus_standalone_init(bool dry_run)
 		hc_usable = false;
 		return false;
 	}
-	hc_say("ufs: citrus native: switched in OK, UTRLBA=%08x:%08x IS=%08x HCS=%08x IACR=%08x slot1 ucd_pa=%llx data_pa=%llx dry_run=%d\n",
+	hc_say("ufs: citrus native: switched in OK, UTRLBA=%08x:%08x IS=%08x HCS=%08x IACR=%08x slot1 ucd_pa=%llx data_pa=%llx mode=%u\n",
 	    hc_read(UFSHC_UTRLBAU), hc_read(UFSHC_UTRLBA), hc_read(UFSHC_IS), hc_read(UFSHC_HCS),
-	    hc_read(UFSHC_UTRIACR), hc_slots[1].ucd_pa, hc_slots[1].data_pa, dry_run ? 1 : 0);
-	if (dry_run) {
+	    hc_read(UFSHC_UTRIACR), hc_slots[1].ucd_pa, hc_slots[1].data_pa, mode);
+	if (mode == 2) {
 		hc_say("ufs: citrus native: dry run complete (UTRLDBR not written)\n");
+		return true;
+	}
+	if (mode == 3) {
+		volatile uint32_t *u0 = hc_slots[0].utrd;
+		hc_say("ufs: citrus native: ringing slot 0 TUR (dw0=%08x dw2=%08x)\n", u0[0], u0[2]);
+		hc_write(UFSHC_UTRLDBR, 1u);
+		uint64_t t0 = mach_absolute_time();
+		while ((hc_read(UFSHC_UTRLDBR) & 1u) && hc_us_since(t0) < 100000) {
+			__builtin_arm_yield();
+		}
+		hc_say("ufs: citrus native: TUR done in %llu us: DBR=%08x IS=%08x HCS=%08x UTRD0=%08x %08x %08x\n",
+		    hc_us_since(t0), hc_read(UFSHC_UTRLDBR), hc_read(UFSHC_IS), hc_read(UFSHC_HCS),
+		    u0[0], u0[1], u0[2]);
 		return true;
 	}
 	gpt = kalloc_data(4096, Z_WAITOK | Z_ZERO);
