@@ -3165,6 +3165,29 @@ run_kernel(int have_checkpoint, uint64_t checkpoint)
 		}
 		if (n < BOOT_LINE_LENGTH - 1) ba->commandLine[n++] = ' ';
 	}
+	if (PLAT == &platform_citrus) {
+		static uint64_t citrus_dma_pa;
+		if (citrus_dma_pa == 0) {
+			uint64_t addr = 0x5bf00000ULL;
+			if (!EFI_ERROR(BS->allocate_pages(AllocateMaxAddress, EfiLoaderData, 16, &addr))) {
+				memset((void *)(uintptr_t)addr, 0, 16 * 4096);
+				clean_dcache(addr, addr + 16 * 4096);
+				citrus_dma_pa = addr;
+				print("ufs: citrus: allocated 64 KB low-RAM DMA area at %x\n", addr);
+			}
+		}
+		if (citrus_dma_pa != 0) {
+			static const char prefix[] = "ufs_citrus_pa=0x";
+			static const char hex[] = "0123456789abcdef";
+			for (const char *c = prefix; *c && n < BOOT_LINE_LENGTH - 1; c++) {
+				ba->commandLine[n++] = *c;
+			}
+			for (int shift = 60; shift >= 0 && n < BOOT_LINE_LENGTH - 1; shift -= 4) {
+				ba->commandLine[n++] = hex[(citrus_dma_pa >> shift) & 0xf];
+			}
+			if (n < BOOT_LINE_LENGTH - 1) ba->commandLine[n++] = ' ';
+		}
+	}
 	if (battery_requested) {
 		static const char prefix[] = "battery_shared_pa=0x";
 		static const char hex[] = "0123456789abcdef";

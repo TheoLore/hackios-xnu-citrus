@@ -1337,20 +1337,31 @@ ufshc_citrus_standalone_init(bool dry_run)
 	const uint32_t ucd_off = 0x400;         /* SLOTS * 32 = 1024 */
 	const uint32_t ucd_sz = 0x480;          /* aligned 128, > UCD_PRDT + 16 */
 	const uint32_t area_sz = ucd_off + SLOTS * ucd_sz;
-	const uint32_t alloc_sz = (area_sz + PAGE_MASK) & ~PAGE_MASK;
-	if (kmem_alloc_contig(kernel_map, &area_va, alloc_sz, PAGE_MASK, 0, 0x80000000ULL,
-	    KMA_ZERO | KMA_KOBJECT | KMA_DATA, VM_KERN_MEMORY_IOKIT) != KERN_SUCCESS &&
-	    kmem_alloc_contig(kernel_map, &area_va, alloc_sz, PAGE_MASK, 0, 0,
-	    KMA_ZERO | KMA_KOBJECT | KMA_DATA, VM_KERN_MEMORY_IOKIT) != KERN_SUCCESS) {
-		hc_say("ufs: citrus native: kmem_alloc_contig(%u) failed\n", alloc_sz);
-		return false;
+	uint32_t alloc_sz = (area_sz + PAGE_MASK) & ~PAGE_MASK;
+	uint64_t citrus_pa = 0;
+	bool from_loader = PE_parse_boot_argn("ufs_citrus_pa", &citrus_pa, sizeof(citrus_pa)) && citrus_pa != 0;
+	if (from_loader) {
+		area_pa = citrus_pa;
+		alloc_sz = 16 * 4096;
+		hc_say("ufs: citrus native: using loader low-RAM DMA area pa=%llx sz=%u\n", area_pa, alloc_sz);
+		area_va = ml_io_map_unmappable((vm_offset_t)(area_pa & ~(uint64_t)PAGE_MASK),
+		    (vm_size_t)round_page((area_pa & PAGE_MASK) + alloc_sz), VM_WIMG_WCOMB) +
+		    (vm_offset_t)(area_pa & PAGE_MASK);
+	} else {
+		if (kmem_alloc_contig(kernel_map, &area_va, alloc_sz, PAGE_MASK, 0, 0x80000000ULL,
+		    KMA_ZERO | KMA_KOBJECT | KMA_DATA, VM_KERN_MEMORY_IOKIT) != KERN_SUCCESS &&
+		    kmem_alloc_contig(kernel_map, &area_va, alloc_sz, PAGE_MASK, 0, 0,
+		    KMA_ZERO | KMA_KOBJECT | KMA_DATA, VM_KERN_MEMORY_IOKIT) != KERN_SUCCESS) {
+			hc_say("ufs: citrus native: kmem_alloc_contig(%u) failed\n", alloc_sz);
+			return false;
+		}
+		area_pa = kvtophys(area_va);
+		FlushPoC_DcacheRegion(area_va, alloc_sz);
+		hc_say("ufs: citrus native: DMA area va=%llx pa=%llx sz=%u\n", (uint64_t)area_va, area_pa, alloc_sz);
+		area_va = ml_io_map_unmappable((vm_offset_t)(area_pa & ~(uint64_t)PAGE_MASK),
+		    (vm_size_t)round_page((area_pa & PAGE_MASK) + alloc_sz), VM_WIMG_WCOMB) +
+		    (vm_offset_t)(area_pa & PAGE_MASK);
 	}
-	area_pa = kvtophys(area_va);
-	FlushPoC_DcacheRegion(area_va, alloc_sz);
-	hc_say("ufs: citrus native: DMA area va=%llx pa=%llx sz=%u\n", (uint64_t)area_va, area_pa, alloc_sz);
-	area_va = ml_io_map_unmappable((vm_offset_t)(area_pa & ~(uint64_t)PAGE_MASK),
-	    (vm_size_t)round_page((area_pa & PAGE_MASK) + alloc_sz), VM_WIMG_WCOMB) +
-	    (vm_offset_t)(area_pa & PAGE_MASK);
 	memset(&hc_loader, 0, sizeof(hc_loader));
 	hc_loader.hc_pa = UFSHC_PHYS_CITRUS;
 	hc_loader.area_pa = area_pa;
@@ -1377,17 +1388,22 @@ ufshc_citrus_standalone_init(bool dry_run)
 		s->ucd = (volatile uint32_t *)(area_va + ucd_off + i * ucd_sz);
 		s->ucd_pa = area_pa + ucd_off + i * ucd_sz;
 		if (i == 1) {
-			vm_offset_t data = 0;
-			if (kmem_alloc_contig(kernel_map, &data, round_page(hc_slot_buffer), PAGE_MASK, 0, 0x80000000ULL,
-			    KMA_KOBJECT | KMA_ZERO | KMA_DATA, VM_KERN_MEMORY_IOKIT) != KERN_SUCCESS &&
-			    kmem_alloc_contig(kernel_map, &data, round_page(hc_slot_buffer), PAGE_MASK, 0, 0,
-			    KMA_KOBJECT | KMA_ZERO | KMA_DATA, VM_KERN_MEMORY_IOKIT) != KERN_SUCCESS) {
-				hc_say("ufs: citrus native: no memory for slot 1 buffer\n");
-				return false;
+			if (from_loader) {
+				s->data = (uint8_t *)(area_va + 0xc000);
+				s->data_pa = area_pa + 0xc000;
+			} else {
+				vm_offset_t data = 0;
+				if (kmem_alloc_contig(kernel_map, &data, round_page(hc_slot_buffer), PAGE_MASK, 0, 0x80000000ULL,
+				    KMA_KOBJECT | KMA_ZERO | KMA_DATA, VM_KERN_MEMORY_IOKIT) != KERN_SUCCESS &&
+				    kmem_alloc_contig(kernel_map, &data, round_page(hc_slot_buffer), PAGE_MASK, 0, 0,
+				    KMA_KOBJECT | KMA_ZERO | KMA_DATA, VM_KERN_MEMORY_IOKIT) != KERN_SUCCESS) {
+					hc_say("ufs: citrus native: no memory for slot 1 buffer\n");
+					return false;
+				}
+				s->data = (uint8_t *)data;
+				s->data_pa = kvtophys(data);
+				FlushPoC_DcacheRegion(data, hc_slot_buffer);
 			}
-			s->data = (uint8_t *)data;
-			s->data_pa = kvtophys(data);
-			FlushPoC_DcacheRegion(data, hc_slot_buffer);
 		}
 		hc_make_tur(&c, 0, (uint8_t)i);
 		if (hc_place(s, &c, 0) != 0) {
