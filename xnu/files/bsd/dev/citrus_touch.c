@@ -2039,7 +2039,7 @@ touch_thread(__unused void *parameter, __unused wait_result_t result)
 void
 citrus_touch_init(void)
 {
-	uint32_t enabled = 0, simple = 0, value = 5;
+	uint32_t enabled = 0, simple = 0, value = 5, wait_s = 0;
 	thread_t thread;
 
 	if (!PE_parse_boot_argn("citrus_touch", &enabled, sizeof(enabled)) || !enabled) {
@@ -2053,5 +2053,9 @@ citrus_touch_init(void)
 	}
 	if (kernel_thread_start(touch_thread, NULL, &thread) == KERN_SUCCESS) {
 		thread_deallocate(thread);
+		if (PE_parse_boot_argn("citrus_touch_wait", &wait_s, sizeof(wait_s)) && wait_s > 0 && wait_s <= 30) {
+			printf("citrus-touch: waiting %u s for probe/FW download before launchd\n", wait_s);
+			sleep_ms(wait_s * 1000);
+		}
 	}
 }
