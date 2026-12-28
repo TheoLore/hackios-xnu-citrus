@@ -471,6 +471,10 @@ geni_transfer(const uint8_t *tx, uint8_t *rx, uint32_t length, bool more)
 			wr(SE_DMA_TX_PTR_L, (uint32_t)(phys0 & 0xffffffffu));
 			wr(SE_DMA_TX_PTR_H, (uint32_t)(phys0 >> 32));
 			wr(SE_DMA_TX_ATTR, 0);
+			if (!dma_logged) {
+				printf("citrus-touch: SE_DMA TX start %u B: phys=%#llx\n",
+				    length, (unsigned long long)phys0);
+			}
 			wr(SE_DMA_TX_LEN, length);
 
 			clock_interval_to_deadline(200 + length / 40 + 1, NSEC_PER_MSEC, &deadline);
@@ -1152,7 +1156,10 @@ nvt_write_firmware(const uint8_t *fw, uint32_t fwsize, const struct nvt_bin_map 
 			continue;
 		}
 		size += 1;
-		if (!nvt_write_sram(fw, map[list].sram_addr, size, map[list].bin_addr)) {
+		bool ok = nvt_write_sram(fw, map[list].sram_addr, size, map[list].bin_addr);
+		printf("citrus-touch: Novatek part %d/%d sram=%#x len=%u ret=%d\n",
+		    list, partition, map[list].sram_addr, size, ok ? 1 : 0);
+		if (!ok) {
 			printf("citrus-touch: Novatek SRAM write failed at part %d (sram %#x)\n",
 			    list, map[list].sram_addr);
 			return false;
