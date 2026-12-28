@@ -1,0 +1,21 @@
+name: disk-probe
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: macos-15-intel
+    timeout-minutes: 10
+    steps:
+      - name: Probe disk and Xcode
+        run: |
+          df -h
+          echo '--- xcode'
+          xcodebuild -version || true
+          ls -d /Applications/Xcode*.app 2>/dev/null || true
+          echo '--- big dirs'
+          du -sh /Applications/* 2>/dev/null | sort -rh | head -12 || true
+          du -sh /Library/Developer/CoreSimulator/* 2>/dev/null | sort -rh | head -8 || true
+          echo '--- cleanup'
+          sudo rm -rf /Applications/Android* /Library/Developer/CoreSimulator/Images/* /Library/Developer/CoreSimulator/Caches/* || true
+          sudo xcrun simctl runtime delete all 2>&1 | tail -2 || true
+          echo '--- after'
+          df -h /
