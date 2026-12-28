@@ -1490,6 +1490,23 @@ redwood_ufs_init(void)
 					    s2cr, (s2cr >> 16) & 3, s2cr & 0xff);
 				}
 			}
+			uint32_t idr1 = r[0x24 / 4];
+			uint32_t pagesize = (idr1 & (1u << 31)) ? 0x10000u : 0x1000u;
+			uint32_t numpages = 1u << (((idr1 >> 28) & 0x7u) + 1u);
+			uint64_t cb_base_pa = 0x0c600000ULL + (uint64_t)numpages * pagesize;
+			vm_offset_t cb_map = ml_io_map(cb_base_pa, 4 * pagesize);
+			if (cb_map != 0) {
+				printf("smmu: CB base=%#llx pagesize=%#x\n", cb_base_pa, pagesize);
+				for (uint32_t cb = 0; cb < 4; cb++) {
+					volatile uint32_t *c = (volatile uint32_t *)(cb_map + cb * pagesize);
+					uint64_t ttbr0 = (uint64_t)c[0x20 / 4] | ((uint64_t)c[0x24 / 4] << 32);
+					uint64_t ttbr1 = (uint64_t)c[0x28 / 4] | ((uint64_t)c[0x2c / 4] << 32);
+					printf("smmu: CB[%u] SCTLR=%08x TCR=%08x TTBR0=%016llx TTBR1=%016llx FSR=%08x\n",
+					    cb, c[0x00 / 4], c[0x30 / 4], ttbr0, ttbr1, c[0x58 / 4]);
+				}
+			} else {
+				printf("smmu: ml_io_map(CB base %#llx) failed\n", cb_base_pa);
+			}
 		} else {
 			printf("smmu: ml_io_map(0x0c600000) failed\n");
 		}
