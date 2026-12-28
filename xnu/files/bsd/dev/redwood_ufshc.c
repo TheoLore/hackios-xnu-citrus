@@ -1349,7 +1349,10 @@ ufshc_citrus_standalone_init(uint32_t mode)
 	const uint32_t area_sz = ucd_off + SLOTS * ucd_sz;
 	uint32_t alloc_sz = (area_sz + PAGE_MASK) & ~PAGE_MASK;
 	uint64_t citrus_pa = 0;
-	bool from_loader = PE_parse_boot_argn("ufs_citrus_pa", &citrus_pa, sizeof(citrus_pa)) && citrus_pa != 0;
+	uint32_t force_kmem = 0;
+	(void)PE_parse_boot_argn("ufs_citrus_kmem", &force_kmem, sizeof(force_kmem));
+	bool from_loader = (force_kmem == 0) &&
+	    PE_parse_boot_argn("ufs_citrus_pa", &citrus_pa, sizeof(citrus_pa)) && citrus_pa != 0;
 	if (from_loader) {
 		area_pa = citrus_pa;
 		alloc_sz = 16 * 4096;
@@ -1445,17 +1448,35 @@ ufshc_citrus_standalone_init(uint32_t mode)
 		hc_say("ufs: citrus native: dry run complete (UTRLDBR not written)\n");
 		return true;
 	}
-	if (mode == 3) {
+	if (mode == 3 || mode == 4) {
 		volatile uint32_t *u0 = hc_slots[0].utrd;
-		hc_say("ufs: citrus native: ringing slot 0 TUR (dw0=%08x dw2=%08x)\n", u0[0], u0[2]);
+		if (mode == 4) {
+			/* NOP OUT matching abl UTRD0: CT=2, I=1, RUO=0x0008, RUL=0x0048, PRDTO=0x0050 */
+			volatile uint32_t *c0 = hc_slots[0].ucd;
+			for (uint32_t j = 0; j < 16; j++) {
+				c0[j] = 0;
+			}
+			c0[0] = 0x00000000u;  /* UPIU Transaction Type 0x00 = NOP OUT */
+			u0[0] = 0x21000000u;
+			u0[1] = 0;
+			u0[2] = 0x0000000fu;
+			u0[3] = 0;
+			u0[4] = (uint32_t)hc_slots[0].ucd_pa;
+			u0[5] = (uint32_t)(hc_slots[0].ucd_pa >> 32);
+			u0[6] = 0x00080048u;
+			u0[7] = 0x00500000u;
+			__asm__ volatile ("dsb sy" ::: "memory");
+		}
+		hc_say("ufs: citrus native: ringing slot 0 %s (dw0=%08x dw2=%08x ucd_pa=%llx)\n",
+		    mode == 4 ? "NOP_OUT" : "TUR", u0[0], u0[2], hc_slots[0].ucd_pa);
 		hc_write(UFSHC_UTRLDBR, 1u);
 		uint64_t t0 = mach_absolute_time();
 		while ((hc_read(UFSHC_UTRLDBR) & 1u) && hc_us_since(t0) < 100000) {
 			__builtin_arm_yield();
 		}
-		hc_say("ufs: citrus native: TUR done in %llu us: DBR=%08x IS=%08x HCS=%08x UTRD0=%08x %08x %08x\n",
-		    hc_us_since(t0), hc_read(UFSHC_UTRLDBR), hc_read(UFSHC_IS), hc_read(UFSHC_HCS),
-		    u0[0], u0[1], u0[2]);
+		hc_say("ufs: citrus native: %s done in %llu us: DBR=%08x IS=%08x HCS=%08x UTRD0=%08x %08x %08x\n",
+		    mode == 4 ? "NOP_OUT" : "TUR", hc_us_since(t0), hc_read(UFSHC_UTRLDBR),
+		    hc_read(UFSHC_IS), hc_read(UFSHC_HCS), u0[0], u0[1], u0[2]);
 		return true;
 	}
 	gpt = kalloc_data(4096, Z_WAITOK | Z_ZERO);
