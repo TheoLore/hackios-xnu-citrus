@@ -1471,6 +1471,30 @@ redwood_ufs_init(void)
 		}
 		check = 0;
 	}
+	if (PE_parse_boot_argn("ufs_smmu_probe", &check, sizeof(check)) && check == 1) {
+		vm_offset_t smmu = ml_io_map(0x0c600000ULL, 0x2000);
+		if (smmu != 0) {
+			volatile uint32_t *r = (volatile uint32_t *)smmu;
+			uint32_t idr0 = r[0x20 / 4], nsmr = idr0 & 0xff;
+			printf("smmu: 0x0c600000 sCR0=%08x IDR0=%08x IDR1=%08x nSMR=%u\n",
+			    r[0x00 / 4], idr0, r[0x24 / 4], nsmr);
+			if (nsmr > 128) {
+				nsmr = 128;
+			}
+			for (uint32_t i = 0; i < nsmr; i++) {
+				uint32_t smr = r[(0x800 / 4) + i];
+				if (smr & 0x80000000u) {
+					uint32_t s2cr = r[(0xc00 / 4) + i];
+					printf("smmu: [%u] SMR=%08x (id=%#x mask=%#x) S2CR=%08x (type=%u cb=%u)\n",
+					    i, smr, smr & 0x7fff, (smr >> 16) & 0x7fff,
+					    s2cr, (s2cr >> 16) & 3, s2cr & 0xff);
+				}
+			}
+		} else {
+			printf("smmu: ml_io_map(0x0c600000) failed\n");
+		}
+		check = 0;
+	}
 	if (PE_parse_boot_argn("ufs_citrus_native", &check, sizeof(check)) && check != 0) {
 		(void)ufshc_citrus_standalone_init(check);
 		check = 0;
