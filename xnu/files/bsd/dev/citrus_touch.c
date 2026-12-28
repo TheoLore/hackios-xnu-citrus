@@ -810,9 +810,22 @@ focaltech_probe(bool verbose)
 			printf("citrus-touch: status %#x before ID (%s packages, command %s the length)\n",
 			    status, split ? "split" : "single", fts_with_length ? "with" : "without");
 		}
-		if (!fts_read(FTS_REG_CHIP_ID, &high, 1) || !fts_read(FTS_REG_CHIP_ID2, &low, 1)) {
+		if (verbose) {
+			printf("citrus-touch: reading CHIP_ID (%#x)\n", FTS_REG_CHIP_ID);
+		}
+		if (!fts_read(FTS_REG_CHIP_ID, &high, 1)) {
 			if (verbose) {
-				printf("citrus-touch: no answer at the chip's ID registers (%s packages, command %s the length)\n",
+				printf("citrus-touch: no answer at CHIP_ID (%s packages, command %s the length)\n",
+				    split ? "split" : "single", fts_with_length ? "with" : "without");
+			}
+			continue;
+		}
+		if (verbose) {
+			printf("citrus-touch: CHIP_ID=%#x, reading CHIP_ID2 (%#x)\n", high, FTS_REG_CHIP_ID2);
+		}
+		if (!fts_read(FTS_REG_CHIP_ID2, &low, 1)) {
+			if (verbose) {
+				printf("citrus-touch: no answer at CHIP_ID2 (%s packages, command %s the length)\n",
 				    split ? "split" : "single", fts_with_length ? "with" : "without");
 			}
 			continue;
