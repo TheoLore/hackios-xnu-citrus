@@ -1967,11 +1967,12 @@ touch_thread(__unused void *parameter, __unused wait_result_t result)
 						} else {
 							nvt_fd_streak = 0;
 						}
-						if (!filler && (stats.reports <= 8 || (stats.reports % 100) == 0)) {
-							printf("citrus-touch: Novatek report %u:"
+						if ((!filler && (stats.reports <= 8 || (stats.reports % 100) == 0)) ||
+						    (stats.reports % 500) == 0) {
+							printf("citrus-touch: Novatek report %u (int=%s filler=%u):"
 							    " %02x %02x %02x %02x %02x %02x %02x %02x"
 							    " %02x %02x %02x %02x %02x %02x %02x %02x\n",
-							    stats.reports,
+							    stats.reports, int_now ? "hi" : "lo", filler ? 1u : 0u,
 							    report[0], report[1], report[2], report[3],
 							    report[4], report[5], report[6], report[7],
 							    report[8], report[9], report[10], report[11],
