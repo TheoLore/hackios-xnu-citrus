@@ -1916,18 +1916,26 @@ touch_thread(__unused void *parameter, __unused wait_result_t result)
 
 			stats.polls++;
 			/*
-			 * Panel bias often lands after our first download. If glass never reports a
-			 * finger, re-host-download like vendor resume (swap binary on the 2nd try).
+			 * Opt-in idle auto-recovery (nvt_auto_recover=1): by default do not
+			 * re-download firmware just because no finger touched the screen yet,
+			 * because repeated resets can stall NT36672A at 0xff.
 			 */
 			if (chip == CHIP_NOVATEK && stats.points == 0 && nvt_fw_blob != NULL &&
 			    nvt_recoveries < NVT_RECOVER_MAX &&
 			    looked - nvt_ready_us >= NVT_RECOVER_AFTER_US) {
-				char why[48];
+				uint32_t auto_rec = 0;
 
-				snprintf(why, sizeof(why), "no fingers after %u reports", stats.reports);
-				nvt_recoveries++;
-				(void)nvt_redownload(why);
-				fail_streak = 0;
+				(void)PE_parse_boot_argn("nvt_auto_recover", &auto_rec, sizeof(auto_rec));
+				if (auto_rec == 1) {
+					char why[48];
+
+					snprintf(why, sizeof(why), "no fingers after %u reports", stats.reports);
+					nvt_recoveries++;
+					(void)nvt_redownload(why);
+					fail_streak = 0;
+				} else {
+					nvt_recoveries = NVT_RECOVER_MAX;
+				}
 			}
 			/* cheap hedge: page can stick after a failed SPI fragment */
 			if (chip == CHIP_NOVATEK && (tick % 128) == 0) {
