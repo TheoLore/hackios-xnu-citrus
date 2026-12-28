@@ -1301,7 +1301,7 @@ static volatile uint32_t citrus_take_back, citrus_list_in, citrus_cnr_at_switch;
 static uint32_t citrus_switched_in, citrus_switched_out;
 
 bool
-ufshc_citrus_standalone_init(void)
+ufshc_citrus_standalone_init(bool dry_run)
 {
 	uint32_t cap, ver, hcs, hce, is, base, baseu, db, rsr;
 	vm_offset_t area_va = 0;
@@ -1404,9 +1404,13 @@ ufshc_citrus_standalone_init(void)
 		hc_usable = false;
 		return false;
 	}
-	hc_say("ufs: citrus native: switched in OK, UTRLBA=%08x:%08x IS=%08x HCS=%08x IACR=%08x slot1 ucd_pa=%llx data_pa=%llx\n",
+	hc_say("ufs: citrus native: switched in OK, UTRLBA=%08x:%08x IS=%08x HCS=%08x IACR=%08x slot1 ucd_pa=%llx data_pa=%llx dry_run=%d\n",
 	    hc_read(UFSHC_UTRLBAU), hc_read(UFSHC_UTRLBA), hc_read(UFSHC_IS), hc_read(UFSHC_HCS),
-	    hc_read(UFSHC_UTRIACR), hc_slots[1].ucd_pa, hc_slots[1].data_pa);
+	    hc_read(UFSHC_UTRIACR), hc_slots[1].ucd_pa, hc_slots[1].data_pa, dry_run ? 1 : 0);
+	if (dry_run) {
+		hc_say("ufs: citrus native: dry run complete (UTRLDBR not written)\n");
+		return true;
+	}
 	gpt = kalloc_data(4096, Z_WAITOK | Z_ZERO);
 	if (gpt != NULL && ufshc_read(0, 4096, gpt, 4096) == 0 && memcmp(gpt, "EFI PART", 8) == 0) {
 		uint64_t entries_lba = 0;
