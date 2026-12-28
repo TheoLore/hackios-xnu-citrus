@@ -1455,8 +1455,9 @@ nvt_redownload(const char *why)
 	if (fw == NULL) {
 		return false;
 	}
-	/* second recovery: cycle tianma -> truly -> dump-v04 */
-	if (nvt_recoveries >= 2) {
+	/* only cycle tianma -> truly -> dump-v04 if nvt_cycle_fw=1 is explicitly requested */
+	uint32_t cycle_fw = 0;
+	if (PE_parse_boot_argn("nvt_cycle_fw", &cycle_fw, sizeof(cycle_fw)) && cycle_fw == 1 && nvt_recoveries >= 2) {
 		if (fw == citrus_nvt_fw_tianma) {
 			fw = citrus_nvt_fw_truly;
 			len = CITRUS_NVT_FW_TRULY_LENGTH;
