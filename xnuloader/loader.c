@@ -3186,7 +3186,16 @@ run_kernel(int have_checkpoint, uint64_t checkpoint)
 				ba->commandLine[n++] = hex[(citrus_dma_pa >> shift) & 0xf];
 			}
 			if (n < BOOT_LINE_LENGTH - 1) ba->commandLine[n++] = ' ';
-			if (find_arg(pi.cmdline, "ufs_ldr_nop", 0) == 1) {
+			int do_nop = 0;
+			for (const char *p = pi.cmdline; *p; p++) {
+				if (p[0]=='u' && p[1]=='f' && p[2]=='s' && p[3]=='_' &&
+				    p[4]=='l' && p[5]=='d' && p[6]=='r' && p[7]=='_' &&
+				    p[8]=='n' && p[9]=='o' && p[10]=='p' && p[11]=='=' && p[12]=='1') {
+					do_nop = 1;
+					break;
+				}
+			}
+			if (do_nop) {
 				volatile uint32_t *hc = (volatile uint32_t *)0x04804000ULL;
 				uint32_t old_lo = hc[0x50 / 4], old_hi = hc[0x54 / 4];
 				volatile uint32_t *u0 = (volatile uint32_t *)(uintptr_t)citrus_dma_pa;
