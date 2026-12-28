@@ -3186,6 +3186,30 @@ run_kernel(int have_checkpoint, uint64_t checkpoint)
 				ba->commandLine[n++] = hex[(citrus_dma_pa >> shift) & 0xf];
 			}
 			if (n < BOOT_LINE_LENGTH - 1) ba->commandLine[n++] = ' ';
+			if (find_arg(pi.cmdline, "ufs_ldr_nop", 0) == 1) {
+				volatile uint32_t *hc = (volatile uint32_t *)0x04804000ULL;
+				uint32_t old_lo = hc[0x50 / 4], old_hi = hc[0x54 / 4];
+				volatile uint32_t *u0 = (volatile uint32_t *)(uintptr_t)citrus_dma_pa;
+				volatile uint32_t *c0 = (volatile uint32_t *)(uintptr_t)(citrus_dma_pa + 0x400);
+				for (uint32_t j = 0; j < 16; j++) c0[j] = 0;
+				u0[0] = 0x21000000u; u0[1] = 0; u0[2] = 0x0000000fu; u0[3] = 0;
+				u0[4] = (uint32_t)(citrus_dma_pa + 0x400); u0[5] = 0;
+				u0[6] = 0x00080048u; u0[7] = 0x00500000u;
+				clean_dcache(citrus_dma_pa, citrus_dma_pa + 0x800);
+				hc[0x50 / 4] = (uint32_t)citrus_dma_pa;
+				hc[0x54 / 4] = 0;
+				__asm__ volatile ("dsb sy" ::: "memory");
+				print("ufs: ldr NOP_OUT ringing at %x (old %x:%x)\n", citrus_dma_pa, old_hi, old_lo);
+				hc[0x58 / 4] = 1u;
+				uint32_t spun = 0;
+				while ((hc[0x58 / 4] & 1u) && spun < 2000000u) spun++;
+				__asm__ volatile ("dsb sy" ::: "memory");
+				print("ufs: ldr NOP_OUT done spun=%u DBR=%x IS=%x HCS=%x OCS=%x\n",
+				    spun, hc[0x58 / 4], hc[0x20 / 4], hc[0x30 / 4], u0[2]);
+				hc[0x50 / 4] = old_lo;
+				hc[0x54 / 4] = old_hi;
+				__asm__ volatile ("dsb sy" ::: "memory");
+			}
 		}
 	}
 	if (battery_requested) {
