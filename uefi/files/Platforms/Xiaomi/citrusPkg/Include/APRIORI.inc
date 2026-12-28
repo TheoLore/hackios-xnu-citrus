@@ -43,7 +43,6 @@ APRIORI DXE {
   INF MdeModulePkg/Universal/ResetSystemRuntimeDxe/ResetSystemRuntimeDxe.inf
 
   INF Binaries/citrus/QcomPkg/Drivers/PmicDxe/PmicDxeLa.inf
-  INF Binaries/citrus/QcomPkg/Drivers/UFSDxe/UFSDxe.inf
 
   INF MdeModulePkg/Universal/WatchdogTimerDxe/WatchdogTimer.inf
   INF MdeModulePkg/Universal/SecurityStubDxe/SecurityStubDxe.inf
