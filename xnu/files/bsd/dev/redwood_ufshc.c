@@ -1328,6 +1328,16 @@ ufshc_citrus_standalone_init(uint32_t mode)
 	rsr = hc_read(UFSHC_UTRLRSR);
 	hc_say("ufs: citrus native: CAP=%08x VER=%08x HCE=%08x HCS=%08x IS=%08x UTRLBA=%08x:%08x RSR=%08x DBR=%08x\n",
 	    cap, ver, hce, hcs, is, baseu, base, rsr, db);
+	if (mode == 2 && base != 0) {
+		uint64_t abl_pa = ((uint64_t)baseu << 32) | base;
+		vm_offset_t abl_va = ml_io_map_unmappable((vm_offset_t)(abl_pa & ~(uint64_t)PAGE_MASK),
+		    0x1000, VM_WIMG_WCOMB) + (vm_offset_t)(abl_pa & PAGE_MASK);
+		if (abl_va != 0) {
+			volatile uint32_t *au = (volatile uint32_t *)abl_va;
+			hc_say("ufs: citrus native: abl UTRD0=%08x %08x %08x %08x | %08x %08x %08x %08x\n",
+			    au[0], au[1], au[2], au[3], au[4], au[5], au[6], au[7]);
+		}
+	}
 	if ((hce & 1) == 0 || (hcs & (HCS_DP | HCS_UTRLRDY)) != (HCS_DP | HCS_UTRLRDY) ||
 	    (rsr & 1) == 0 || db != 0 || ver < 0x200 || ver >= 0x400 ||
 	    CAP_NUTRS(cap) < SLOTS || (cap & CAP_64AS) == 0) {
