@@ -1529,6 +1529,46 @@ redwood_ufs_init(void)
 		}
 		check = 0;
 	}
+	if (PE_parse_boot_argn("ufs_smmu_idmap", &check, sizeof(check)) && check == 1) {
+		uint64_t dma_pa = 0;
+		if (!PE_parse_boot_argn("ufs_citrus_pa", &dma_pa, sizeof(dma_pa)) || dma_pa == 0) {
+			printf("smmu: idmap needs ufs_citrus_pa\n");
+		} else {
+			uint64_t l1_pa = dma_pa + 0x8000ULL;
+			vm_offset_t l1_va = ml_io_map_unmappable((vm_offset_t)l1_pa, 0x1000, VM_WIMG_WCOMB);
+			vm_offset_t cb_va = ml_io_map(0x0c640000ULL, 0x1000);
+			if (l1_va != 0 && cb_va != 0) {
+				volatile uint64_t *l1 = (volatile uint64_t *)l1_va;
+				for (uint32_t i = 0; i < 512; i++) {
+					l1[i] = 0;
+				}
+				/* 4 x 1GB L1 block descriptors (4KB granule, T0SZ=24 -> 40-bit VA) */
+				l1[0] = 0x00000000ULL | (1ULL << 10) | (0ULL << 2) | 1ULL;                      /* Device-nGnRnE */
+				l1[1] = 0x40000000ULL | (1ULL << 10) | (3ULL << 8) | (1ULL << 2) | 1ULL;        /* Normal WB ISH */
+				l1[2] = 0x80000000ULL | (1ULL << 10) | (3ULL << 8) | (1ULL << 2) | 1ULL;
+				l1[3] = 0xc0000000ULL | (1ULL << 10) | (3ULL << 8) | (1ULL << 2) | 1ULL;
+				__asm__ volatile ("dsb sy" ::: "memory");
+
+				volatile uint32_t *c = (volatile uint32_t *)cb_va;
+				uint32_t sctlr_before = c[0x00 / 4];
+				c[0x58 / 4] = 0xffffffffu;              /* clear FSR */
+				c[0x38 / 4] = 0x0000ff00u;              /* MAIR0: idx0=Dev, idx1=Normal WB */
+				c[0x10 / 4] = 0x00000002u;              /* TCR2: PASIZE=40-bit */
+				c[0x30 / 4] = 0x00803518u;              /* TCR: 4KB, ISH, WB, T0SZ=24 */
+				c[0x20 / 4] = (uint32_t)(l1_pa & 0xffffffffu);
+				c[0x24 / 4] = (uint32_t)(l1_pa >> 32);
+				__asm__ volatile ("dsb sy" ::: "memory");
+				c[0x00 / 4] = 0x000000e1u;              /* SCTLR: enable M=1 */
+				__asm__ volatile ("dsb sy" ::: "memory");
+				printf("smmu: idmap CB[0] l1_pa=%#llx SCTLR=%08x->%08x TCR=%08x TTBR0=%08x:%08x FSR=%08x\n",
+				    l1_pa, sctlr_before, c[0x00 / 4], c[0x30 / 4],
+				    c[0x24 / 4], c[0x20 / 4], c[0x58 / 4]);
+			} else {
+				printf("smmu: idmap map failed l1=%#lx cb=%#lx\n", (unsigned long)l1_va, (unsigned long)cb_va);
+			}
+		}
+		check = 0;
+	}
 	if (PE_parse_boot_argn("ufs_citrus_native", &check, sizeof(check)) && check != 0) {
 		(void)ufshc_citrus_standalone_init(check);
 		check = 0;
