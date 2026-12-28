@@ -1,8 +1,13 @@
 name: disk-probe
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        default: macos-15-intel
+        type: string
 jobs:
   probe:
-    runs-on: macos-15-intel
+    runs-on: ${{ inputs.runner }}
     timeout-minutes: 10
     steps:
       - name: Probe disk and Xcode
