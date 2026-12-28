@@ -949,9 +949,12 @@ nvt_write_addr(uint32_t addr, uint8_t data)
 static void
 nvt_bootloader_reset(void)
 {
+	printf("citrus-touch: nvt_bootloader_reset: SWRST\n");
 	nvt_write_addr(NVT_SWRST_N8_ADDR, 0x69);
 	sleep_ms(5);
+	printf("citrus-touch: nvt_bootloader_reset: RD_FAST\n");
 	nvt_write_addr(NVT_SPI_RD_FAST_ADDR, 0x00);
+	printf("citrus-touch: nvt_bootloader_reset: done\n");
 }
 
 #define NVT_BOOT_RDY_ADDR       0x3F10D
@@ -1076,15 +1079,24 @@ static bool
 nvt_write_sram(const uint8_t *fw, uint32_t sram_addr, uint32_t size, uint32_t bin_addr)
 {
 	static uint8_t chunk[NVT_FW_CHUNK + 1];
+	static bool first_logged = false;
 
 	while (size > 0) {
 		uint32_t len = size < NVT_FW_CHUNK ? size : NVT_FW_CHUNK;
 
+		if (!first_logged) {
+			printf("citrus-touch: nvt_write_sram first: sram=%#x len=%u bin=%#x\n",
+			    sram_addr, len, bin_addr);
+		}
 		if (!nvt_set_page(sram_addr)) {
 			return false;
 		}
 		chunk[0] = (uint8_t)(sram_addr & 0x7f);
 		memcpy(chunk + 1, fw + bin_addr, len);
+		if (!first_logged) {
+			printf("citrus-touch: nvt_write_sram calling nvt_write(%u)\n", len + 1);
+			first_logged = true;
+		}
 		if (!nvt_write(chunk, len + 1)) {
 			return false;
 		}
