@@ -1202,8 +1202,8 @@ nvt_host_download(const uint8_t *fw, uint32_t fwsize, const char *name)
 		if (nvt_check_fw_reset_state(NVT_RESET_STATE_INIT, 50)) {
 			uint8_t info[18];
 
-			/* baseline ReK; fingers stay empty until this finishes */
-			(void)nvt_check_fw_reset_state(0xA3, 50);
+			/* Give FW a moment to settle instead of hammering SPI with 50x 0xA3 polls */
+			sleep_ms(50);
 			nvt_set_page(nvt_event_buf | NVT_EVENT_MAP_FWINFO);
 			memset(info, 0, sizeof(info));
 			info[0] = NVT_EVENT_MAP_FWINFO;
