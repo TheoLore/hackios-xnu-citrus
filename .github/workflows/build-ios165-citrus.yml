@@ -1,0 +1,67 @@
+name: build-ios165-citrus
+on:
+  push:
+    branches: [ci/ios165-build]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost /opt/google/chrome /usr/local/share/chromium || true
+          sudo apt-get clean
+          df -h /
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends build-essential python3 python-is-python3 7zip lz4 liblz4-dev libxml2-dev libssl-dev zlib1g-dev cpio xxd git curl ca-certificates
+          7z i | head -3
+
+      - name: Set up iOS 16.5 userland
+        run: |
+          USERLAND_URL=https://github.com/JosephMontfort/hackios-xnu-userland.git USERLAND_REF=main bash common/setup.sh
+          test -f userland/build.sh
+          test -f ios165/fetch.sh
+
+      - name: Fetch iOS 16.5 from Apple
+        run: |
+          bash ios165/fetch.sh
+          df -h /
+
+      - name: Build images and citrus boot image
+        run: |
+          bash common/build.sh citrus
+          ls -lh out/citrus-boot.img userland/root.apfs userland/system.apfs
+          sha256sum out/citrus-boot.img userland/root.apfs userland/system.apfs > out/SHA256SUMS
+          cat out/SHA256SUMS
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: hackios-ios165-citrus
+          path: |
+            out/citrus-boot.img
+            userland/root.apfs
+            userland/system.apfs
+            out/SHA256SUMS
+          compression-level: 0
+          retention-days: 30
+
+      - name: Upload logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hackios-ios165-citrus-logs
+          path: |
+            ios165/*.log
+            out/*.log
+          if-no-files-found: ignore
+          retention-days: 7
