@@ -793,7 +793,13 @@ static bool
 focaltech_probe(bool verbose)
 {
 	uint8_t high = 0, low = 0, version = 0;
+	uint32_t nvt_only = 0;
 	bool found = false;
+
+	if (PE_parse_boot_argn("citrus_nvt_only", &nvt_only, sizeof(nvt_only)) && nvt_only == 1) {
+		printf("citrus-touch: skipping FT8719 probe (citrus_nvt_only=1)\n");
+		return false;
+	}
 
 	/*
 	 * Four ways to ask, in case the engine does not do the split or the chip answers only one
