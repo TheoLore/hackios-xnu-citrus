@@ -1424,6 +1424,14 @@ ufshc_citrus_standalone_init(uint32_t mode)
 	    hc_read(UFSHC_UTRLBAU), hc_read(UFSHC_UTRLBA), hc_read(UFSHC_IS), hc_read(UFSHC_HCS),
 	    hc_read(UFSHC_UTRIACR), hc_slots[1].ucd_pa, hc_slots[1].data_pa, mode);
 	if (mode == 2) {
+		volatile uint32_t *u0 = hc_slots[0].utrd;
+		volatile uint32_t *c0 = hc_slots[0].ucd;
+		hc_say("ufs: citrus native: UTRD0=%08x %08x %08x %08x | %08x %08x %08x %08x\n",
+		    u0[0], u0[1], u0[2], u0[3], u0[4], u0[5], u0[6], u0[7]);
+		hc_say("ufs: citrus native: UCD0=%08x %08x %08x %08x | %08x %08x %08x %08x\n",
+		    c0[0], c0[1], c0[2], c0[3], c0[4], c0[5], c0[6], c0[7]);
+		hc_say("ufs: citrus native: IE=%08x RSR=%08x CNR=%08x ucd_pa=%llx\n",
+		    hc_read(UFSHC_IE), hc_read(UFSHC_UTRLRSR), hc_read(UFSHC_UTRLCNR), hc_slots[0].ucd_pa);
 		hc_say("ufs: citrus native: dry run complete (UTRLDBR not written)\n");
 		return true;
 	}
