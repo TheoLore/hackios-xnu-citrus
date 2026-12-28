@@ -438,11 +438,12 @@ geni_transfer(const uint8_t *tx, uint8_t *rx, uint32_t length, bool more)
 	bool tx_only = (rx == NULL && use_tx_only);
 
 	if (tx_only && tx != NULL && length > 64) {
-		uint32_t dma_arg = 1;
+		uint32_t dma_arg = 0;
 		uint64_t phys0 = kvtophys((vm_offset_t)tx);
 		bool contig = (phys0 != 0);
 
-		if (PE_parse_boot_argn("nvt_tx_dma", &dma_arg, sizeof(dma_arg)) && dma_arg == 0) {
+		(void)PE_parse_boot_argn("nvt_tx_dma", &dma_arg, sizeof(dma_arg));
+		if (dma_arg == 0) {
 			contig = false;
 		}
 		for (uint32_t off = 4096; contig && off < length; off += 4096) {
@@ -471,10 +472,6 @@ geni_transfer(const uint8_t *tx, uint8_t *rx, uint32_t length, bool more)
 			wr(SE_DMA_TX_PTR_L, (uint32_t)(phys0 & 0xffffffffu));
 			wr(SE_DMA_TX_PTR_H, (uint32_t)(phys0 >> 32));
 			wr(SE_DMA_TX_ATTR, 0);
-			if (!dma_logged) {
-				printf("citrus-touch: SE_DMA TX start %u B: phys=%#llx\n",
-				    length, (unsigned long long)phys0);
-			}
 			wr(SE_DMA_TX_LEN, length);
 
 			clock_interval_to_deadline(200 + length / 40 + 1, NSEC_PER_MSEC, &deadline);
@@ -820,22 +817,9 @@ focaltech_probe(bool verbose)
 			printf("citrus-touch: status %#x before ID (%s packages, command %s the length)\n",
 			    status, split ? "split" : "single", fts_with_length ? "with" : "without");
 		}
-		if (verbose) {
-			printf("citrus-touch: reading CHIP_ID (%#x)\n", FTS_REG_CHIP_ID);
-		}
-		if (!fts_read(FTS_REG_CHIP_ID, &high, 1)) {
+		if (!fts_read(FTS_REG_CHIP_ID, &high, 1) || !fts_read(FTS_REG_CHIP_ID2, &low, 1)) {
 			if (verbose) {
-				printf("citrus-touch: no answer at CHIP_ID (%s packages, command %s the length)\n",
-				    split ? "split" : "single", fts_with_length ? "with" : "without");
-			}
-			continue;
-		}
-		if (verbose) {
-			printf("citrus-touch: CHIP_ID=%#x, reading CHIP_ID2 (%#x)\n", high, FTS_REG_CHIP_ID2);
-		}
-		if (!fts_read(FTS_REG_CHIP_ID2, &low, 1)) {
-			if (verbose) {
-				printf("citrus-touch: no answer at CHIP_ID2 (%s packages, command %s the length)\n",
+				printf("citrus-touch: no answer at the chip's ID registers (%s packages, command %s the length)\n",
 				    split ? "split" : "single", fts_with_length ? "with" : "without");
 			}
 			continue;
@@ -949,12 +933,9 @@ nvt_write_addr(uint32_t addr, uint8_t data)
 static void
 nvt_bootloader_reset(void)
 {
-	printf("citrus-touch: nvt_bootloader_reset: SWRST\n");
 	nvt_write_addr(NVT_SWRST_N8_ADDR, 0x69);
 	sleep_ms(5);
-	printf("citrus-touch: nvt_bootloader_reset: RD_FAST\n");
 	nvt_write_addr(NVT_SPI_RD_FAST_ADDR, 0x00);
-	printf("citrus-touch: nvt_bootloader_reset: done\n");
 }
 
 #define NVT_BOOT_RDY_ADDR       0x3F10D
@@ -1079,24 +1060,15 @@ static bool
 nvt_write_sram(const uint8_t *fw, uint32_t sram_addr, uint32_t size, uint32_t bin_addr)
 {
 	static uint8_t chunk[NVT_FW_CHUNK + 1];
-	static bool first_logged = false;
 
 	while (size > 0) {
 		uint32_t len = size < NVT_FW_CHUNK ? size : NVT_FW_CHUNK;
 
-		if (!first_logged) {
-			printf("citrus-touch: nvt_write_sram first: sram=%#x len=%u bin=%#x\n",
-			    sram_addr, len, bin_addr);
-		}
 		if (!nvt_set_page(sram_addr)) {
 			return false;
 		}
 		chunk[0] = (uint8_t)(sram_addr & 0x7f);
 		memcpy(chunk + 1, fw + bin_addr, len);
-		if (!first_logged) {
-			printf("citrus-touch: nvt_write_sram calling nvt_write(%u)\n", len + 1);
-			first_logged = true;
-		}
 		if (!nvt_write(chunk, len + 1)) {
 			return false;
 		}
@@ -1168,10 +1140,7 @@ nvt_write_firmware(const uint8_t *fw, uint32_t fwsize, const struct nvt_bin_map 
 			continue;
 		}
 		size += 1;
-		bool ok = nvt_write_sram(fw, map[list].sram_addr, size, map[list].bin_addr);
-		printf("citrus-touch: Novatek part %d/%d sram=%#x len=%u ret=%d\n",
-		    list, partition, map[list].sram_addr, size, ok ? 1 : 0);
-		if (!ok) {
+		if (!nvt_write_sram(fw, map[list].sram_addr, size, map[list].bin_addr)) {
 			printf("citrus-touch: Novatek SRAM write failed at part %d (sram %#x)\n",
 			    list, map[list].sram_addr);
 			return false;
